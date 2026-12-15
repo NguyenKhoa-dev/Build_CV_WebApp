@@ -1,0 +1,12 @@
+{
+  "name": "cv-builder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tạo CV, xem trước trang A4, xuất PDF và Word. Web tĩnh, chạy offline, cài được như ứng dụng.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=16"
+  }
+}
