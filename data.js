@@ -1,3 +1,4 @@
+(self.BUILT ||= {})["data.js"] = 3;
 // Danh mục mục CV, mẫu giao diện và câu gợi ý.
 const SECTION_KINDS = {
   summary:      { type: "text",    title: "Summary",        column: "main" },

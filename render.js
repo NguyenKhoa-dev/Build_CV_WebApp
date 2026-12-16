@@ -1,3 +1,4 @@
+(self.BUILT ||= {})["render.js"] = 3;
 // Vẽ CV thành các trang A4 và xuất Word.
 // Escape trước rồi mới đổi [chữ](link), **đậm** và *nghiêng*.
 const rich = t => String(t ?? "")

@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Chỉ cho chạy script của chính app (và thư viện đăng nhập Google), chỉ kết nối tới Firebase và Google Fonts. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com; connect-src 'self' https://apis.google.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com https://www.google.com https://fonts.googleapis.com https://fonts.gstatic.com; frame-src https://cv-builder-1b25a.firebaseapp.com https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <title>CV Builder</title>
-<meta name="description" content="Tạo CV đẹp, xem trước trang A4, xuất PDF và Word. Chạy offline, dữ liệu nằm trên máy bạn.">
+<meta name="description" content="Tạo CV đẹp, xem trước trang A4, xuất PDF và Word. Chạy offline, dữ liệu được mã hoá ngay trên máy bạn.">
 <meta name="theme-color" content="#335778">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -22,23 +24,25 @@
 <link href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
-<body>
+<body class="locked">
+<div id="boot">Đang mở CV Builder…<small>Nếu chờ quá lâu, hãy kết nối mạng rồi tải lại trang.</small></div>
 <div id="top">
   <a href="#/" class="brand" title="Về danh sách CV"><img src="icons/icon.svg" alt="" class="logo">CV Builder</a>
   <a href="#/" id="tohome" class="btn edit-only">← Tất cả CV</a>
   <input id="docname" class="edit-only" title="Tên CV (bấm để đổi tên)" aria-label="Tên CV" maxlength="80">
   <span id="savestate" class="edit-only" aria-live="polite"></span>
   <span class="sp"></span>
+  <button id="syncstate" type="button" hidden></button>
   <button id="save" class="primary edit-only" title="Lưu thay đổi (Ctrl+S)">💾 Lưu</button>
   <button id="undo" class="edit-only">↶ Hoàn tác</button>
   <button id="redo" class="edit-only">↷ Làm lại</button>
-  <button id="export" class="edit-only" title="Tải file .json để sao lưu hoặc mở ở máy khác">Tải JSON</button>
+  <button id="export" class="edit-only" title="Tải bản sao lưu (mã hoá hoặc thường) để giữ hoặc mở ở máy khác">Sao lưu</button>
   <button id="word" class="edit-only">Tải Word</button>
   <button id="print" class="edit-only">Xuất PDF</button>
   <button id="install" hidden title="Cài CV Builder như một ứng dụng trên máy">⬇ Cài ứng dụng</button>
-  <input type="file" id="file" accept=".json,application/json" multiple hidden>
+  <input type="file" id="file" accept=".json,.cvenc,application/json" multiple hidden>
 </div>
 <nav id="steps"></nav>
 <div id="status"></div>
@@ -59,11 +63,18 @@
   <div id="editor"></div>
   <div id="preview"><div id="pages"></div></div>
 </div>
-<script src="data.js"></script>
-<script src="render.js"></script>
-<script src="editor.js"></script>
-<script src="app.js"></script>
-<script src="home.js"></script>
-<script src="pwa.js"></script>
+<script src="data.js?v=3"></script>
+<script src="render.js?v=3"></script>
+<script src="editor.js?v=3"></script>
+<script src="crypto.js?v=3"></script>
+<script src="vault.js?v=3"></script>
+<script src="app.js?v=3"></script>
+<script src="home.js?v=3"></script>
+<script src="vendor/firebase.js?v=3"></script>
+<script src="config.js?v=3"></script>
+<script src="cloud.js?v=3"></script>
+<script src="account.js?v=3"></script>
+<script src="pwa.js?v=3"></script>
+<script src="lock.js?v=3"></script>
 </body>
 </html>

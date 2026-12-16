@@ -1,5 +1,6 @@
+(self.BUILT ||= {})["home.js"] = 3;
 // Trang "CV của bạn": danh sách CV đã lưu với ảnh thu nhỏ, ngày tạo, lần cập nhật cuối;
-// tạo / mở / đổi tên / nhân bản / tải về / xoá. Địa chỉ #/ là trang danh sách, #/cv/<mã> là trang soạn một CV.
+// tạo / mở / đổi tên / nhân bản / sao lưu / xoá. Địa chỉ #/ là trang danh sách, #/cv/<mã> là trang soạn một CV.
 
 const SORTS = {
   updated: ["Cập nhật gần nhất", (a, b) => b.updated - a.updated],
@@ -32,6 +33,7 @@ const uniqueName = base => {
 /* ---------- Điều hướng ---------- */
 const openDoc = id => { location.hash = "#/cv/" + id; };
 async function route() {
+  if (!store) return;               // chưa mở khoá
   if ($("#savedlg").open) return;   // đang hỏi lưu: chờ người dùng chọn
   const id = decodeURIComponent((location.hash.match(/^#\/cv\/(.+)$/) || [])[1] || "");
   const doc = id && store.docs.find(d => d.id === id);
@@ -43,7 +45,7 @@ async function route() {
   if (leaving && isDirty()) {
     const choice = await askSave();
     const stayHere = () => history.pushState(null, "", "#/cv/" + store.current);   // pushState không gây hashchange
-    if (choice === "stay" || (choice === "save" && !saveDoc())) { stayHere(); return; }
+    if (choice === "stay" || (choice === "save" && !(await saveDoc()))) { stayHere(); return; }
     if (choice === "discard") discardChanges();
     route();   // đi tiếp tới địa chỉ đã chọn, lần này không còn gì chưa lưu
     return;
@@ -54,6 +56,8 @@ async function route() {
     showName(); build(); render();
   } else {
     if (leaving) discardChanges();   // không còn thay đổi nào, chỉ dọn bản nháp
+    if (lockPending) { location.reload(); return; }   // tab khác vừa bấm "Khoá ngay" (lock.js)
+    purgeRemoteGone();   // CV bị xoá ở máy khác mà không bấm Lưu để giữ lại
     document.title = "CV Builder";
     drawHome();
   }
@@ -75,32 +79,51 @@ function askSave() {
 }
 
 /* ---------- Thao tác ---------- */
-function createDoc() {
-  const id = addDoc(uniqueName("CV mới"), BLANK());
+async function createDoc() {
+  const id = await addDoc(uniqueName("CV mới"), BLANK());
+  if (!id) return;
   step = "basics";
   openDoc(id);
 }
-function duplicateDoc(doc) {
-  const id = addDoc(uniqueName(doc.name + " (bản sao)"), copy(doc.data));
-  drawHome(id);
+async function duplicateDoc(doc) {
+  const id = await addDoc(uniqueName(doc.name + " (bản sao)"), copy(doc.data));
+  if (id) drawHome(id);
 }
-function deleteDoc(doc) {
+async function deleteDoc(doc) {
   if (store.docs.length === 1) return alert("Cần giữ lại ít nhất 1 CV.");
-  if (!confirm(`Xoá CV "${doc.name}"?\nKhông hoàn tác được. Nên bấm "Tải JSON" để sao lưu trước.`)) return;
+  if (!confirm(`Xoá CV "${doc.name}"?\nKhông hoàn tác được. Nên bấm "Sao lưu" để giữ một bản trước.`)) return;
+  try { await Vault.deleteDoc(doc.id, doc.created); }
+  catch (e) { return alert("Không xoá được: " + e.message); }
   clearTimeout(timer);
   store.docs = store.docs.filter(d => d !== doc);
   thumbs.delete(doc.id);
   if (doc.id === store.current) setCurrent(store.docs[0].id);
-  persist();
   drawHome();
 }
-function exportDoc(doc) {
-  download(JSON.stringify(saveData(doc.data), null, 2), "application/json", safeName(doc.name) + ".json");
+
+// Sao lưu một hoặc nhiều CV. Mặc định là bản mã hoá (.cvenc); bản thường (.json) chỉ khi có đúng 1 CV.
+async function backupDialog(docs, base) {
+  const one = docs.length === 1;
+  const choice = await choose("Sao lưu CV", [
+    "🔒 Bản mã hoá (.cvenc): chỉ mở được bằng mật khẩu hiện tại của bạn. Sau này có đổi mật khẩu thì file này vẫn mở bằng mật khẩu lúc tải.",
+    one ? "Bản thường (.json): mở được ở mọi nơi nhưng ai có file cũng đọc được toàn bộ nội dung CV." : ""
+  ], [["cancel", "Huỷ"], one && ["json", "Bản thường (.json)"], ["cvenc", "🔒 Bản mã hoá (.cvenc)", true]]);
+  if (choice === "cvenc") download(JSON.stringify(await Vault.exportCvenc(docs)), "application/octet-stream", safeName(base) + ".cvenc");
+  if (choice === "json" && one) download(JSON.stringify(saveData(docs[0].data), null, 2), "application/json", safeName(base) + ".json");
 }
+const exportDoc = doc => backupDialog([doc], doc.name);
+
+// Mở file sao lưu: .json (bản thường, mọi phiên bản) hoặc .cvenc (bản mã hoá).
 $("#file").onchange = async e => {
   let added = null;
   for (const f of e.target.files) {
-    try { added = addDoc(uniqueName(f.name.replace(/\.json$/i, "")), normalize(JSON.parse(await f.text()))); }
+    try {
+      const obj = JSON.parse(await f.text()), base = f.name.replace(/\.(json|cvenc)$/i, "");
+      if (obj?.format === "cv-builder-cvenc") {
+        const list = await Vault.importCvenc(obj, wrong => askPassword(f.name, wrong));
+        for (const d of list || []) added = await addDoc(uniqueName(String(d.name || base)), normalize(d.data)) || added;
+      } else added = await addDoc(uniqueName(base), normalize(obj)) || added;
+    }
     catch (err) { alert(`Không mở được file "${f.name}": ${err.message}`); }
   }
   e.target.value = "";
@@ -119,7 +142,8 @@ function homeShell() {
     el("div", { className: "home-head" },
       el("div", {}, el("h1", { textContent: "CV của bạn" }), el("p", { className: "hint", id: "homecount" })),
       el("div", { className: "home-actions" },
-        button("Mở file .json", () => $("#file").click(), { title: "Thêm CV từ file đã lưu" }),
+        button("🔐 Bảo mật", openSecurity, { title: "Khoá máy này, đổi mật khẩu, khoá khôi phục" }),
+        button("Mở file sao lưu", () => $("#file").click(), { title: "Thêm CV từ file .cvenc hoặc .json" }),
         button("+ Tạo CV mới", createDoc, { className: "primary" }))),
     el("div", { className: "home-tools" }, search, el("label", { className: "sortlbl" }, "Sắp xếp ", sort)),
     el("div", { id: "cvlist" }));
@@ -127,8 +151,16 @@ function homeShell() {
 function drawHome(flash) {
   const box = $("#homeview");
   if (!box.firstChild) box.append(homeShell());
-  $("#homecount").textContent = `${store.docs.length} CV · lưu trong trình duyệt này. Bấm "Tải JSON" trên mỗi CV để có bản sao lưu.`;
+  drawHomeCount();
   drawGrid(flash);
+}
+function drawHomeCount() {
+  const s = Cloud.status(), n = `${store.docs.length} CV · 🔒 đã mã hoá`;
+  $("#homecount").textContent = s.joined ? `${n}, đồng bộ với tài khoản ${s.email}.`
+    : `${n}, lưu trong trình duyệt này. Bấm "Sao lưu" trên mỗi CV để có bản sao${s.available && !s.signedIn ? ", hoặc đăng nhập để mở CV ở mọi máy" : ""}.`;
+  // Chưa xác nhận đã cất khoá khôi phục (vd. đóng app giữa chừng lúc đặt mật khẩu): nhắc tạo khoá mới.
+  $("#homecount").append(!Vault.recoveryOk ? el("span", { className: "warnline" }, " ⚠ Bạn chưa lưu khoá khôi phục. ",
+    button("Tạo khoá khôi phục", () => openSecurity("recovery"), { className: "linkbtn" })) : "");
 }
 function drawGrid(flash) {
   const q = query.trim().toLowerCase();
@@ -156,8 +188,9 @@ function card(doc) {
     let done = false;
     const finish = save => {
       if (done) return; done = true;
-      if (save && input.value.trim() && input.value.trim() !== doc.name) renameDoc(doc, input.value);
+      const p = save && input.value.trim() && input.value.trim() !== doc.name ? renameDoc(doc, input.value) : null;
       drawGrid();
+      p?.then(() => drawGrid());   // không ghi được thì tên cũ hiện lại
     };
     input.onkeydown = e => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); };
     input.onblur = () => finish(true);
@@ -178,7 +211,7 @@ function card(doc) {
     el("div", { className: "cvtools" },
       button("Đổi tên", rename),
       button("Nhân bản", () => duplicateDoc(doc)),
-      button("Tải JSON", () => exportDoc(doc), { title: "Tải file .json để sao lưu" }),
+      button("Sao lưu", () => exportDoc(doc), { title: "Tải bản sao lưu (mã hoá hoặc thường)" }),
       button("Xoá", () => deleteDoc(doc), { className: "danger" })));
 }
 
@@ -212,6 +245,7 @@ addEventListener("resize", () => document.querySelectorAll("#homeview .thumbbox"
 // Font tải xong thì ảnh thu nhỏ vẽ lúc trước bị sai kích thước chữ: vẽ lại.
 document.fonts.ready.then(() => {
   thumbs.clear();
+  if (!store) return;   // chưa mở khoá: lúc mở xong sẽ vẽ
   document.body.classList.contains("editing") ? render() : drawHome();
 });
-route();
+// Trang đầu tiên được vẽ sau khi mở khoá (lock.js gọi route()).

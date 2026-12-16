@@ -11,10 +11,10 @@ a.btn:hover,button:hover:not(:disabled){filter:brightness(.96)}
 #savestate{font-size:12px;color:#3c7a4d;white-space:nowrap}
 #savestate.dirty{color:#b45309;font-weight:600}
 #save:disabled{opacity:.45}
-#savedlg{margin:auto;border:0;border-radius:10px;padding:20px 22px;width:min(440px,calc(100vw - 32px));box-shadow:0 12px 40px #0004;color:#222}
-#savedlg::backdrop{background:#1f293380}
-#savedlg h3{font-size:17px;margin-bottom:8px}
-#savedlg p{color:#444;margin-bottom:18px;line-height:1.5}
+#savedlg,.dlg{margin:auto;border:0;border-radius:10px;padding:20px 22px;width:min(440px,calc(100vw - 32px));box-shadow:0 12px 40px #0004;color:#222}
+#savedlg::backdrop,.dlg::backdrop{background:#1f293380}
+#savedlg h3,.dlg h3{font-size:17px;margin-bottom:8px}
+#savedlg p,.dlg>p{color:#444;margin-bottom:18px;line-height:1.5}
 .dlgbtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .dlgbtns button{padding:7px 14px}
 .logo{width:22px;height:22px}
@@ -257,6 +257,59 @@ body.editing #homeview{display:none}
 .newcard span{font-size:34px;line-height:1;font-weight:300}
 .newcard:hover{background:#fff8}
 
+/* ---------- Màn hình khoá (lock.js) và hộp thoại Bảo mật ---------- */
+body.locked>:not(#lock):not(#boot){display:none!important}
+#boot{margin:auto;text-align:center;color:#445;font-size:15px;display:flex;flex-direction:column;gap:6px}
+#boot small{color:#778;font-size:12px}
+#lock{flex:1;overflow:auto;display:flex;padding:24px 14px}
+.lockcard{margin:auto;width:min(460px,100%);background:#fff;border:1px solid #d5dae0;border-radius:12px;padding:24px 24px 20px;box-shadow:0 6px 30px #0001}
+.lockwait{text-align:center;color:#556;padding:20px 0}
+.lockform h2{font-size:19px;margin-bottom:10px}
+.lockform>p{color:#444;line-height:1.5;margin-bottom:10px}
+.lockform label{font-size:12.5px;margin-bottom:10px}
+.lockform .dlgbtns{margin-top:4px}
+.lockform .dlgbtns button{padding:8px 16px}
+.lockform .warn,.dlg .warn{background:#fff6e5;border:1px solid #f3d9a4;color:#7a4b00;border-radius:6px;padding:7px 10px;line-height:1.45;margin-bottom:10px}
+.lockform .lockmsg{color:#b42318;min-height:1.2em;margin:2px 0 8px;font-weight:600}
+.lockform .lockmsg:empty{min-height:0;margin:0}
+.lockform .okline{color:#3c7a4d;font-weight:600;margin-bottom:6px}
+.pw{display:flex;gap:4px;margin-top:2px}
+.pw input{margin:0;flex:1;min-width:0}
+.pw .eye{flex:none;padding:0 10px}
+.pwfield{margin-bottom:10px}
+.pwfield label{margin-bottom:4px}
+.pwrules{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:1px 12px;font-size:12px;color:#8a929b}
+.pwrules li::before{content:"○";display:inline-block;width:16px;color:#aab}
+.pwrules li.ok{color:#3c7a4d}
+.pwrules li.ok::before{content:"✓";color:#3c7a4d;font-weight:700}
+.locklinks{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:14px;padding-top:12px;border-top:1px solid #eef0f3}
+.locklinks .linkbtn{font-size:12.5px}
+.codebox{font:600 clamp(13px,4vw,19px)/1.4 Consolas,"Courier New",monospace;letter-spacing:1px;white-space:nowrap;overflow-x:auto;text-align:center;background:#f3f6f9;border:1px dashed #9fb0c2;border-radius:8px;padding:12px 8px;margin:4px 0 8px;user-select:all;}
+.lockform .tools.left{justify-content:flex-start;margin-bottom:10px}
+.code4{width:90px!important;font:600 16px Consolas,monospace;letter-spacing:3px;text-transform:uppercase}
+.codein{font:600 15px Consolas,monospace!important;letter-spacing:1px;text-transform:uppercase}
+.secdlg{width:min(480px,calc(100vw - 32px))}
+.secbtns{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.secbtns button{padding:7px 12px}
+button.dangerbtn{background:#b42318;border-color:#b42318;color:#fff}
+.warnline{color:#b45309;font-weight:600}
+.warnline .linkbtn{font-size:12px;font-weight:600}
+
+/* ---------- Tài khoản và đồng bộ (account.js) ---------- */
+#syncstate{font-size:12.5px;padding:5px 10px;border-radius:999px;background:#f3f6f9;border:1px solid #d5dae0;color:#445;white-space:nowrap}
+#syncstate.sync-ok{color:#2f6b40;background:#eef7f0;border-color:#cfe5d5}
+#syncstate.sync-busy{color:#335778}
+#syncstate.sync-bad{color:#9a3412;background:#fff6e5;border-color:#f3d9a4}
+#syncstate.sync-off{color:#335778;font-weight:600}
+.googlebtn{display:block;width:100%;padding:9px 12px;font-weight:600;margin:4px 0 2px}
+.googlebtn::before{content:"G";display:inline-block;margin-right:8px;font:700 15px Arial,sans-serif;color:#4285f4}
+.lockform .orline{display:flex;align-items:center;gap:10px;color:#889;font-size:12px;margin:10px 0}
+.lockform .orline::before,.lockform .orline::after{content:"";flex:1;border-top:1px solid #e3e6ea}
+.acctstatus p{margin-bottom:6px;line-height:1.45}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);max-width:min(520px,calc(100vw - 32px));background:#263445;color:#fff;padding:10px 16px;border-radius:8px;
+  font-size:13.5px;line-height:1.45;box-shadow:0 6px 24px #0003;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:50}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
 /* ---------- Màn hình hẹp (điện thoại, máy tính bảng dọc) ---------- */
 @media (max-width:860px){
   #top,#steps{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
@@ -284,6 +337,8 @@ body.editing #homeview{display:none}
   .zoomdlg .rte{font-size:16px;padding:10px 12px}
   #homeview{padding:14px}
   .home-head h1{font-size:20px}
+  .codebox{letter-spacing:0}
+  .lockcard{padding:20px 16px 16px}
 }
 @media (max-width:600px){
   .cvgrid{grid-template-columns:1fr;gap:10px}
@@ -328,7 +383,7 @@ body.editing #homeview{display:none}
 @page{size:A4;margin:0}
 @media print{
   body{display:block;height:auto;background:#fff}
-  #top,#steps,#status,#editor,#mtabs,#homeview,#savedlg,.zoomdlg{display:none!important}
+  #top,#steps,#status,#editor,#mtabs,#homeview,#savedlg,.zoomdlg,.dlg,#lock,#boot,#toast{display:none!important}
   #app,#preview{display:block;overflow:visible;padding:0}
   #preview{position:static!important;visibility:visible!important;width:auto!important;height:auto!important}
   #pages{transform:none!important;margin:0!important;height:auto!important}

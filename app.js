@@ -1,4 +1,5 @@
-const KEY = "cv-builder-v2";
+(self.BUILT ||= {})["app.js"] = 3;
+const KEY = "cv-builder-v2";   // nơi bản cũ (chưa mã hoá) lưu CV trong localStorage: chỉ còn dùng để chuyển sang kho mã hoá
 const $ = s => document.querySelector(s);
 const copy = o => JSON.parse(JSON.stringify(o));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -41,7 +42,9 @@ function normalize(d) {
 }
 
 /* ---------- Lưu trữ, nhiều CV, hoàn tác ---------- */
-let store = loadStore();
+// CV đã giải mã chỉ nằm trong bộ nhớ (store); trên máy chỉ có bản mã trong kho (vault.js).
+// store = null cho tới khi mở khoá xong (lock.js gọi startApp).
+let store = null;
 let step = "basics", filter = "All", undoStack = [], redoStack = [], last, timer, open = new Set();
 const cur = () => store.docs.find(d => d.id === store.current);
 // Bản nháp: trình soạn thảo chỉ sửa `data` và `draft.name`. CV trong danh sách (store) chỉ đổi khi bấm Lưu.
@@ -49,32 +52,155 @@ const cur = () => store.docs.find(d => d.id === store.current);
 let data, saved;
 const draft = { name: "" };
 
-function loadStore() {
+// Mở khoá xong: giải mã các CV, chuyển CV của bản cũ (localStorage, chưa mã hoá) vào kho, rồi mở CV gần nhất.
+async function startApp() {
+  const r = await Vault.loadDocs();
+  const docs = r.docs.flatMap(d => {
+    try { return [{ ...d, name: String(d.name || "CV không tên"), data: normalize(d.data) }]; }
+    catch (e) { console.warn(e); r.bad++; return []; }
+  });
+  store = { current: r.current, docs };
+  let migrated = 0;
+  try { migrated = await migrateLegacy(); }
+  catch (e) { console.error(e); $("#status").textContent = "Chưa chuyển được CV cũ sang kho mã hoá (vẫn giữ nguyên bản cũ, sẽ thử lại lần sau): " + e.message; }
+  if (!store.docs.length) {   // lần đầu dùng app: một CV trống
+    const now = Date.now(), doc = { id: uid(), name: "CV chính", data: BLANK(), created: now, updated: now };
+    store.docs.push(doc);
+    await persistDoc(doc);
+  }
+  if (!store.docs.some(d => d.id === store.current)) store.current = store.docs[0].id;
+  setCurrent(store.current);
+  if (r.bad) $("#status").textContent = `${r.bad} CV không giải mã được nên không hiện ra. Dữ liệu của chúng vẫn được giữ nguyên trên máy.`;
+  return { migrated };
+}
+
+// Bản cũ lưu cả danh sách CV dạng chữ rõ trong localStorage. Trả về null nếu không còn gì.
+function legacyStore() {
+  const raw = localStorage.getItem(KEY);
+  if (!raw) return null;
   try {
-    const s = JSON.parse(localStorage.getItem(KEY));
-    if (s?.docs?.length) {
-      s.docs.forEach(d => {
-        d.data = normalize(d.data);
-        // CV lưu trước khi có ngày tạo: lấy thời điểm tạo từ mã CV (mã bắt đầu bằng thời gian lúc tạo).
-        d.created = Number(d.created) || idTime(d.id) || Date.now();
-        d.updated = Number(d.updated) || d.created;
-      });
-      if (!s.docs.some(d => d.id === s.current)) s.current = s.docs[0].id;
-      return s;
-    }
-  } catch (e) { console.warn(e); }
-  // Lần đầu mở app: một CV trống
-  const id = uid(), now = Date.now();
-  return { current: id, docs: [{ id, name: "CV chính", data: BLANK(), created: now, updated: now }] };
+    const s = JSON.parse(raw);
+    return { raw, current: s?.current, docs: Array.isArray(s?.docs) ? s.docs : [] };
+  } catch (e) { return { raw, docs: [], broken: true }; }
+}
+function legacyDocs(s) {
+  return s.docs.flatMap(d => {
+    try {
+      const data = normalize(d.data);
+      // CV lưu trước khi có ngày tạo: lấy thời điểm tạo từ mã CV (mã bắt đầu bằng thời gian lúc tạo).
+      const created = Number(d.created) || idTime(d.id) || Date.now();
+      return [{ id: String(d.id || uid()), name: String(d.name || "CV không tên"), data, created, updated: Number(d.updated) || created }];
+    } catch (e) { console.warn(e); return []; }
+  });
 }
 function idTime(id) {
   const t = parseInt(String(id).slice(0, 8), 36);
   return t > 1.4e12 && t < 4e12 ? t : 0;
 }
-function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(store)); return true; }
+// Gộp CV của bản cũ vào kho theo ngày sửa (bản nào mới hơn thì giữ; CV đã xoá không sống lại),
+// mã hoá, đọc lại kiểm tra, rồi mới xoá bản rõ. Chạy lại bao nhiêu lần cũng được:
+// một tab bản cũ còn mở mà bấm Lưu thì lần sau dữ liệu đó lại được gộp vào.
+async function migrateLegacy() {
+  const s = legacyStore();
+  if (!s) return 0;
+  if (s.broken) throw new Error("dữ liệu cũ bị hỏng, không đọc được");
+  const fresh = [];
+  for (const d of legacyDocs(s)) {
+    if ((Vault.tomb.get(d.id) ?? -Infinity) >= d.updated) continue;
+    const mine = store.docs.find(x => x.id === d.id);
+    if (mine && mine.updated >= d.updated) continue;
+    if (mine) Object.assign(mine, d); else store.docs.push(d);
+    fresh.push(d);
+  }
+  if (s.current && !store.docs.some(d => d.id === store.current)) store.current = s.current;
+  await Promise.all(fresh.map(d => Vault.putDoc(d)));
+  await Vault.verify(fresh);
+  if (localStorage.getItem(KEY) === s.raw) localStorage.removeItem(KEY);   // tab cũ vừa ghi thêm thì để lần sau gộp tiếp
+  return fresh.length;
+}
+// Tab bản cũ còn mở vừa ghi vào localStorage: gộp ngay.
+addEventListener("storage", e => {
+  if (e.key !== KEY || !e.newValue || !store) return;
+  migrateLegacy().then(n => { if (n && !document.body.classList.contains("editing")) drawHome(); }).catch(err => console.warn(err));
+});
+
+/* ---------- Thay đổi từ máy khác (cloud.js gọi) ---------- */
+const editingDoc = id => document.body.classList.contains("editing") && store.current === id;
+const remoteGone = new Set();   // CV đang mở bị xoá ở máy khác: giữ tới khi người dùng lưu (giữ lại) hoặc rời đi (bỏ)
+let askingRemote = false;
+// CV trống "CV chính" app tự tạo lúc mới cài: không gửi lên tài khoản đã có CV.
+const isPristine = d => d?.name === "CV chính" && !!d.data && (() => {
+  try { return JSON.stringify(normalize(d.data)) === JSON.stringify(normalize(BLANK())); } catch (e) { return false; }
+})();
+function remoteUpdated(d) {
+  try { d.data = normalize(d.data); } catch (e) { return console.warn("CV từ máy khác không hợp lệ", d.id, e); }
+  d.name = String(d.name || "CV không tên");
+  remoteGone.delete(d.id);
+  const doc = store.docs.find(x => x.id === d.id);
+  const editing = editingDoc(d.id), dirty = editing && isDirty();
+  if (doc) Object.assign(doc, d); else store.docs.push(d);
+  if (editing && !dirty) { setCurrent(d.id); build(); render(); flash("CV này vừa được cập nhật từ máy khác."); }
+  else if (editing) askRemote(d.id);
+  refreshHome();
+}
+// Đang sửa dở mà máy khác vừa lưu bản mới hơn.
+async function askRemote(id) {
+  if (askingRemote) return;
+  askingRemote = true;
+  const c = await choose("CV này vừa được lưu từ máy khác", [
+    "Bạn đang có thay đổi chưa lưu, trong khi một máy khác vừa lưu bản mới hơn của CV này.",
+    "Lấy bản mới: bỏ thay đổi của bạn. Giữ bản của tôi: sửa tiếp, bấm Lưu sẽ ghi đè bản kia. Giữ cả hai: thay đổi của bạn thành một CV riêng."
+  ], [["mine", "Giữ bản của tôi"], ["both", "Giữ cả hai"], ["take", "Lấy bản mới", true]]);
+  askingRemote = false;
+  if (!editingDoc(id)) return;
+  if (c === "both") {
+    if (!(await addDoc(uniqueName((draft.name.trim() || cur().name) + " (bản của tôi)"), copy(data)))) return;
+    flash("Đã lưu thay đổi của bạn thành một CV riêng.");
+  }
+  if (c === "both" || c === "take") { setCurrent(id); build(); render(); }
+}
+function remoteDeleted(id) {
+  if (editingDoc(id)) { remoteGone.add(id); flash("CV này vừa bị xoá ở máy khác. Bấm Lưu nếu muốn giữ lại."); return; }
+  dropLocal(id);
+  if (!store.docs.length) afterFirstSync();
+}
+function dropLocal(id) {
+  store.docs = store.docs.filter(d => d.id !== id);
+  thumbs.delete(id);
+  if (store.current === id && store.docs.length) setCurrent(store.docs[0].id);
+  refreshHome();
+}
+// Rời CV bị xoá ở máy khác mà không lưu: bỏ hẳn.
+function purgeRemoteGone() {
+  for (const id of remoteGone) if (store.current !== id || !document.body.classList.contains("editing")) { remoteGone.delete(id); dropLocal(id); }
+}
+const addConflictCopy = (d, label) => addDoc(uniqueName(`${d.name || "CV"} (${label})`), normalize(d.data));
+// Lần đồng bộ đầu xong: luôn còn ít nhất 1 CV và CV đang chọn phải tồn tại.
+async function afterFirstSync() {
+  if (!store.docs.length) {
+    const now = Date.now(), doc = { id: uid(), name: "CV chính", data: BLANK(), created: now, updated: now };
+    store.docs.push(doc);
+    await persistDoc(doc);
+  }
+  if (!cur()) setCurrent(store.docs[0].id);
+}
+const refreshHome = () => { if (store && !document.body.classList.contains("editing")) drawHome(); };
+// Thông báo ngắn ở cuối màn hình, tự ẩn.
+function flash(text) {
+  let t = $("#toast");
+  if (!t) document.body.append(t = el("div", { id: "toast", role: "status" }));
+  t.textContent = text;
+  t.classList.add("on");
+  clearTimeout(flash.timer);
+  flash.timer = setTimeout(() => t.classList.remove("on"), 6000);
+}
+
+// Ghi một CV vào kho (mã hoá). Trả về false nếu không ghi được.
+async function persistDoc(doc) {
+  try { await Vault.putDoc(doc); return true; }
   catch (e) {
-    $("#status").textContent = "Không lưu được vào trình duyệt (bộ nhớ có thể đã đầy). Hãy bấm \"Tải JSON\" để giữ một bản sao.";
+    console.error(e);
+    $("#status").textContent = "Không lưu được vào trình duyệt (" + (e.name === "QuotaExceededError" ? "bộ nhớ đã đầy" : e.message) + "). Hãy bấm \"Sao lưu\" để giữ một bản sao.";
     return false;
   }
 }
@@ -101,17 +227,21 @@ function setCurrent(id) {
   store.current = id;
   data = copy(cur().data); draft.name = cur().name;
   last = saved = JSON.stringify(data); undoStack = []; redoStack = [];
-  persist(); showName(); buttons(); showSaveState();
+  Vault.setCurrent(id); showName(); buttons(); showSaveState();
 }
 const isDirty = () => JSON.stringify(data) !== saved || draft.name.trim() !== cur().name;
 // Ghi bản nháp vào danh sách CV. Trả về false nếu trình duyệt không cho ghi.
-function saveDoc() {
+// Trong lúc đang mã hoá và ghi, người dùng vẫn gõ tiếp được: chỉ đánh dấu "đã lưu" đúng phần nội dung lúc bấm Lưu.
+async function saveDoc() {
   commit();
   const doc = cur(), before = { data: doc.data, name: doc.name, updated: doc.updated };
-  doc.data = copy(data); doc.name = draft.name.trim() || "CV không tên"; doc.updated = Date.now();
-  if (!persist()) { Object.assign(doc, before); return false; }
+  const snap = JSON.stringify(data);
+  doc.data = JSON.parse(snap); doc.name = draft.name.trim() || "CV không tên"; doc.updated = Date.now();
+  if (!(await persistDoc(doc))) { Object.assign(doc, before); showSaveState(); return false; }
   $("#status").textContent = "";
-  saved = JSON.stringify(data); draft.name = doc.name;
+  remoteGone.delete(doc.id);   // CV bị xoá ở máy khác: lưu tức là giữ lại
+  saved = snap;
+  if (draft.name.trim() === doc.name || !draft.name.trim()) draft.name = doc.name;
   showName(); showSaveState();
   return true;
 }
@@ -132,17 +262,20 @@ function showSaveState() {
     st.classList.toggle("dirty", dirty);
   }
 }
-function addDoc(name, docData) {
-  const id = uid(), now = Date.now();
-  store.docs.push({ id, name, data: docData, created: now, updated: now });
-  persist();
-  return id;
+// Thêm CV mới vào danh sách và kho. Trả về mã CV, hoặc null nếu không ghi được.
+async function addDoc(name, docData) {
+  const now = Date.now(), doc = { id: uid(), name, data: docData, created: now, updated: now };
+  store.docs.push(doc);
+  if (await persistDoc(doc)) return doc.id;
+  store.docs = store.docs.filter(d => d !== doc);
+  return null;
 }
 // Đổi tên từ trang danh sách: lưu ngay.
-function renameDoc(doc, name) {
+async function renameDoc(doc, name) {
+  const before = { name: doc.name, updated: doc.updated };
   doc.name = name.trim() || "CV không tên";
   doc.updated = Date.now();
-  persist();
+  if (!(await persistDoc(doc))) Object.assign(doc, before);
   if (doc === cur()) { draft.name = doc.name; showName(); }
 }
 function showName() {
@@ -251,12 +384,12 @@ function openZoom(wrap) {
     button("Thu nhỏ", closeZoom, { className: "mini" }));
   wrap.replaceWith(zoomPh);
   // Nút Lưu ngay trong cửa sổ: lưu xong vẫn soạn tiếp, con trỏ không rời ô soạn (mousedown chặn mất focus).
-  const saveBtn = button("💾 Lưu", () => {
-    if (!saveDoc()) {
+  const saveBtn = button("💾 Lưu", async () => {
+    if (!(await saveDoc())) {
       const st = zoomDlg.querySelector(".zstate");
-      st.textContent = "⚠ Không lưu được"; st.classList.add("dirty");
+      if (st) { st.textContent = "⚠ Không lưu được"; st.classList.add("dirty"); }
     }
-  }, { className: "primary zsave", title: "Lưu thay đổi (Ctrl+S)", onmousedown: e => e.preventDefault() });
+  },{ className: "primary zsave", title: "Lưu thay đổi (Ctrl+S)", onmousedown: e => e.preventDefault() });
   zoomDlg.replaceChildren(el("div", { className: "zoomhead" },
     el("h3", { textContent: wrap._title() }),
     el("span", { className: "zstate", role: "status" }),
@@ -595,7 +728,8 @@ $("#print").onclick = () => {
   document.title = old;
 };
 $("#word").onclick = () => download("﻿" + wordHtml(data), "application/msword", fileName("_CV.doc"));
-$("#export").onclick = () => download(JSON.stringify(saveData(data), null, 2), "application/json", fileName("_CV.json"));
+// Sao lưu bản đang soạn (kể cả phần chưa bấm Lưu): chọn bản mã hoá hoặc bản thường, xem home.js.
+$("#export").onclick = () => backupDialog([{ ...cur(), name: draft.name.trim() || cur().name, data: copy(data) }], fileName("_CV"));
 $("#docname").oninput = e => { draft.name = e.target.value; showName(); showSaveState(); };
 $("#docname").onblur = () => showName();
 $("#docname").onkeydown = e => { if (e.key === "Enter") e.target.blur(); };
@@ -609,9 +743,8 @@ addEventListener("keydown", e => {   // Ctrl+S / Cmd+S để lưu
     if (isDirty()) saveDoc();
   }
 });
-// Đóng tab / tải lại trang khi còn thay đổi chưa lưu: trình duyệt hỏi lại.
+// Đóng tab / tải lại trang khi còn thay đổi chưa lưu hoặc đang ghi dở vào kho: trình duyệt hỏi lại.
 addEventListener("beforeunload", e => {
-  if (document.body.classList.contains("editing") && isDirty()) { e.preventDefault(); e.returnValue = ""; }
+  if ((document.body.classList.contains("editing") && isDirty()) || Vault.pending()) { e.preventDefault(); e.returnValue = ""; }
 });
-setCurrent(store.current);
-// Trình soạn thảo và bản xem trước được vẽ khi mở một CV (xem home.js).
+// Mở khoá xong lock.js mới gọi startApp(); trình soạn thảo và bản xem trước được vẽ khi mở một CV (xem home.js).

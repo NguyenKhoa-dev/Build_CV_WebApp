@@ -1,3 +1,4 @@
+(self.BUILT ||= {})["editor.js"] = 3;
 // Ô soạn "thấy sao in vậy" cho các ô nội dung (Giới thiệu, Mô tả kinh nghiệm/học vấn/dự án, danh sách).
 // Dữ liệu vẫn lưu dạng Markdown như trước (render.js đọc nó để vẽ CV và xuất Word);
 // ô soạn chỉ hiện Markdown thành chữ đậm, gạch đầu dòng… để dễ nhìn, dễ sửa.

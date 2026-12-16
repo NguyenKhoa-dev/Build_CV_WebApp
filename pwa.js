@@ -1,3 +1,4 @@
+(self.BUILT ||= {})["pwa.js"] = 3;
 // Phần "ứng dụng": chạy offline, nút cài đặt, chuyển Soạn/Xem trước trên màn hình hẹp.
 
 // Service worker chỉ chạy khi mở qua http(s) (vd. localhost hoặc khi đã đưa lên mạng), không chạy khi mở file trực tiếp.
