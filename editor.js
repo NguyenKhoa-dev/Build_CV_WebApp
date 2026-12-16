@@ -177,7 +177,7 @@ function mdToHtml(md) {
 function mdToPlain(md) {
   return String(md).split("\n").map(raw => {
     const l2 = /^(\s{2,}|\t)/.test(raw);
-    let x = raw.trim().replace(/^#+\s*/, "").replace(/^[-*+•]\s+/, l2 ? "    ◦ " : "• ");
+    let x = raw.trim().replace(/^#+\s*/, "").replace(/^[-*+•]\s+/, l2 ? "    ◦ " : "• ").replace(/\s*⇢\s*/g, "\t");
     if (l2 && /^\d+[.)]\s/.test(x)) x = "    " + x;
     return x.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)").replace(/\*\*(.+?)\*\*/g, "$1").replace(/\*(?!\s)([^*]+?)\*/g, "$1");
   }).join("\n");
@@ -438,6 +438,10 @@ function richEditor(value, onChange, { rows = 5, placeholder = "", label = "", o
     else if (c === "ul" || c === "ol" || c === "h") toggleKind(c);
     else if (c === "indent" || c === "outdent") indent(c === "indent");
     else if (c === "link") link();
+    else if (c === "right") {   // dấu ⇢: phần chữ phía sau nằm sát lề phải trên CV (xem richLine trong render.js)
+      if (!sel().isCollapsed) sel().collapseToStart();
+      insertMd(" " + RIGHT + " ");
+    }
     state();
   }
 

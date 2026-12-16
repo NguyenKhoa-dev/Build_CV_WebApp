@@ -14,6 +14,15 @@ const lines = t => String(t ?? "").split("\n").map(x => x.trim()).filter(Boolean
 //   (bỏ qua dòng trống ở đầu và cuối, để lỡ Enter thừa thì CV không bị hở).
 // Trả về các khối nhỏ để ngắt trang; tiêu đề con luôn đi cùng khối ngay sau nó.
 const MD_LEAD = /^(#+\s*|[-*+•]\s+|\d+[.)]\s+)/;
+// Dấu ⇢ trong một dòng (nút ⇢| trên thanh công cụ): phần chữ phía sau nằm sát lề phải,
+// vd. "Project name: **ABC** ⇢ Developer | 2023 – 2024".
+const RIGHT = "⇢";
+const richLine = x => {
+  const i = x.indexOf(RIGHT);
+  if (i < 0) return rich(x);
+  const left = x.slice(0, i).trim(), right = x.slice(i + 1).replaceAll(RIGHT, "").trim();
+  return `<span class="rline"><span>${rich(left)}</span><span class="r">${rich(right)}</span></span>`;
+};
 function mdBlocks(text) {
   const out = [];
   let para = false, glue = false, blank = 0;
@@ -27,11 +36,11 @@ function mdBlocks(text) {
       glue ? out[out.length - 1] += gap : out.push(gap);
       blank = 0;
     }
-    if (/^#/.test(x)) { para = false; push(`<div class="sub">${rich(x.replace(/^#+\s*/, ""))}</div>`); glue = true; }
-    else if ((m = x.match(/^[-*+•]\s+/))) { para = false; push(`<ul${deep}><li>${rich(x.slice(m[0].length))}</li></ul>`); }
-    else if ((m = x.match(/^(\d+)[.)]\s+/))) { para = false; push(`<ol start="${m[1]}"${deep}><li>${rich(x.slice(m[0].length))}</li></ol>`); }
-    else if (para) out[out.length - 1] = out[out.length - 1].replace(/<\/p>$/, `<br>${rich(x)}</p>`);
-    else { para = true; push(`<p>${rich(x)}</p>`); }
+    if (/^#/.test(x)) { para = false; push(`<div class="sub">${richLine(x.replace(/^#+\s*/, ""))}</div>`); glue = true; }
+    else if ((m = x.match(/^[-*+•]\s+/))) { para = false; push(`<ul${deep}><li>${richLine(x.slice(m[0].length))}</li></ul>`); }
+    else if ((m = x.match(/^(\d+)[.)]\s+/))) { para = false; push(`<ol start="${m[1]}"${deep}><li>${richLine(x.slice(m[0].length))}</li></ol>`); }
+    else if (para) out[out.length - 1] = out[out.length - 1].replace(/<\/p>$/, `<br>${richLine(x)}</p>`);
+    else { para = true; push(`<p>${richLine(x)}</p>`); }
   }
   return out;
 }
@@ -55,13 +64,18 @@ function sectionBlocks(s) {
   const type = SECTION_KINDS[s.kind].type;
   let parts = [];
   if (type === "text" || type === "list") parts = mdBlocks(s.text);
-  if (type === "levels") parts = s.items.filter(it => it.name.trim()).map(it =>
+  if (type === "levels" && s.mode === "text") parts = mdBlocks(s.text);
+  else if (type === "levels") parts = s.items.filter(it => it.name.trim()).map(it =>
     `<ul><li>${rich(it.name)}${it.level && s.showLevels ? `<div class="bar">${[1, 2, 3, 4, 5].map(n => `<i class="${n > it.level ? "off" : ""}"></i>`).join("")}</div>` : ""}</li></ul>`);
   if (type === "entries") s.items.forEach(it => {
     const where = [it.org, it.location].filter(Boolean).join(", ");
-    const head = (dates(it) ? `<div class="date">${rich(dates(it))}</div>` : "") +
-      (it.title ? `<div class="etitle">${rich(it.title)}</div>` : "") +
-      (where ? `<div class="org">${rich(where)}</div>` : "");
+    const date = dates(it) ? `<div class="date">${rich(dates(it))}</div>` : "";
+    // s.inline: chức danh · công ty, địa điểm và thời gian nằm chung một dòng.
+    const left = s.inline && (it.title ? `<span class="etitle">${rich(it.title)}</span>` : "") +
+      (where ? `<span class="org">${it.title ? " · " : ""}${rich(where)}</span>` : "");
+    const head = s.inline ? (left || date ? `<div class="eline"><div class="ehl">${left}</div>${date}</div>` : "")
+      : date + (it.title ? `<div class="etitle">${rich(it.title)}</div>` : "") +
+        (where ? `<div class="org">${rich(where)}</div>` : "");
     const bl = mdBlocks(it.desc);
     if (!head && !bl.length) return;
     parts.push(`<div class="entry ehead">${head}${bl[0] ?? ""}</div>`, ...bl.slice(1).map(x => `<div class="entry">${x}</div>`));
@@ -97,7 +111,7 @@ function paginate(root, doc, size) {
     mt: mm(st.mTop), mb: mm(st.mBottom), ml: mm(st.mLeft), mr: mm(st.mRight), gx: mm(st.gutter / 2), sw: st.sideWidth ? mm(st.sideWidth) : null,
     ns: st.nameSize / 100, rs: st.roleSize / 100, hs: st.headSize / 100, is: st.itemSize / 100, xs: st.metaSize / 100,
     hw: st.headWeight || null, hc: st.headCase === "none" ? "none" : "uppercase", ta: st.align,
-    sg: mm(st.sectionGap), ig: mm(st.itemGap), lg: mm(st.lineGap), hfont: `"${st.headFont}", Arial, sans-serif` };
+    sg: mm(st.sectionGap), ig: mm(st.itemGap), lg: mm(st.lineGap), bk: st.blankSize / 100, hfont: `"${st.headFont}", Arial, sans-serif` };
   // null = theo mẫu (bỏ biến để CSS dùng giá trị mặc định của mẫu).
   for (const [k, v] of Object.entries(vars)) v === null ? root.style.removeProperty("--" + k) : root.style.setProperty("--" + k, v);
   root.classList.toggle("hf", !!st.headFont);
@@ -159,6 +173,12 @@ function wordHtml(doc) {
     const h = sectionBlocks(s).join(""), st = secStyle(s, pt);
     return h && st ? `<div style="${st}">${h}</div>` : h;
   }).join("")
+    // Chữ sau dấu ⇢: dùng tab căn phải của Word (đặt ở mép phải vùng chữ, xem tab-stops bên dưới).
+    .replace(/<span class="rline"><span>(.*?)<\/span><span class="r">(.*?)<\/span><\/span>/g,
+      '$1<span style="mso-tab-count:1">\t</span>$2')
+    // Word không hiểu flex: dòng "chức danh · công ty … thời gian" thành bảng 2 ô, thời gian căn phải.
+    .replace(/<div class="eline"><div class="ehl">(.*?)<\/div>(?:<div class="date">(.*?)<\/div>)?<\/div>/g,
+      (_, l, d = "") => `<table class="eline" width="100%" cellpadding="0" cellspacing="0"><tr><td>${l}</td><td align="right" class="date" style="white-space:nowrap">${d}</td></tr></table>`)
     .replace(/<div class="bar">.*?<\/div>/g, "").replace(/<\/ul>(<\/div><div class="entry">)?<ul>/g, "")
     .replace(/<\/ol>(<\/div><div class="entry">)?<ol start="\d+">/g, "");
   const hf = `'${st.headFont || st.font}',Arial`, hw = st.headWeight || "bold", tt = st.headCase === "none" ? "none" : "uppercase";
@@ -168,6 +188,9 @@ function wordHtml(doc) {
     `h2{font-family:${hf};font-size:${(pt * 1.28 * st.headSize / 100).toFixed(1)}pt;font-weight:${hw};text-transform:${tt};color:${st.accent};border-bottom:1px solid #999;margin:${st.sectionGap}mm 0 3mm}` +
     `.role{font-size:${(pt * 1.28 * st.roleSize / 100).toFixed(1)}pt;font-weight:bold}` +
     `.etitle{font-weight:bold;font-size:${(pt * st.itemSize / 100).toFixed(1)}pt}.sub{font-weight:bold;margin-top:6pt}` +
+    `p,li,.sub{tab-stops:right ${((210 - st.mLeft - st.mRight) * 72 / 25.4).toFixed(1)}pt}` +
+    `p.blank{font-size:1pt;line-height:${Math.max(1, pt * st.spacing * st.blankSize / 100).toFixed(1)}pt}` +
+    `table.eline{border-collapse:collapse;margin:1pt 0 ${st.lineGap}mm}table.eline td{padding:0;vertical-align:bottom}` +
     `.date,.org,.contact{font-size:${(pt * st.metaSize / 100).toFixed(1)}pt}.date{color:#555}.ehead{margin-top:${Math.max(st.itemGap, 1)}mm}` +
     `p,li{margin:0 0 ${st.lineGap}mm;text-align:${st.align}}ul.l2,ol.l2{margin-left:18pt}a{color:inherit}`;
   return `<html><head><meta charset="utf-8"><style>${css}</style></head><body><h1>${rich(b.name)}</h1><p><span class="role">${rich(b.title)}</span><br><span class="contact">${contact}</span></p>${body}</body></html>`;
@@ -177,8 +200,9 @@ function wordHtml(doc) {
 // Khi mở lại file, normalize() tự bù các trường còn thiếu.
 function saveData(d) {
   return { fmt: d.fmt, settings: d.settings, basics: d.basics, sections: d.sections.map(s => {
-    const { text, items, showLevels, ...rest } = s, type = SECTION_KINDS[s.kind].type;
-    return type === "levels" ? { ...rest, showLevels, items } : type === "entries" ? { ...rest, items } : { ...rest, text };
+    // Mục levels giữ cả danh sách lẫn nội dung dạng mô tả, để đổi qua lại cách nhập không mất dữ liệu.
+    const { text, items, showLevels, mode, inline, ...rest } = s, type = SECTION_KINDS[s.kind].type;
+    return type === "levels" ? { ...rest, mode, showLevels, items, text } : type === "entries" ? { ...rest, inline, items } : { ...rest, text };
   }) };
 }
 

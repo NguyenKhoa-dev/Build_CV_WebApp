@@ -52,7 +52,9 @@ const PHRASES = {
 const entry = (o = {}) => ({ title: "", org: "", location: "", start: "", end: "", present: false, desc: "", ...o });
 const section = (kind, o = {}) => {
   const k = SECTION_KINDS[kind];
-  return { kind, title: k.title, column: k.column, hidden: false, showLevels: true, font: "", scale: 100, text: "", items: [], ...o };
+  // mode (chỉ mục dạng levels: Kỹ năng, Ngoại ngữ): "items" = thêm từng dòng có mức độ, "text" = nhập như ô mô tả.
+  // inline (chỉ mục dạng entries): chức danh, công ty và thời gian nằm chung một dòng trên CV.
+  return { kind, title: k.title, column: k.column, hidden: false, showLevels: true, mode: "items", inline: false, font: "", scale: 100, text: "", items: [], ...o };
 };
 const BASE_SETTINGS = { template: "sidebar", accent: "#335778", font: "Montserrat", photo: true, fitPages: 0,
   // Chữ: cỡ chữ nội dung (pt), giãn dòng; cỡ từng phần tính theo % cỡ chữ nội dung.
@@ -60,12 +62,14 @@ const BASE_SETTINGS = { template: "sidebar", accent: "#335778", font: "Montserra
   headWeight: 0, headCase: "upper", align: "left",
   // Khoảng cách (mm): giữa các mục, giữa các mục con, giữa các dòng/ý.
   sectionGap: 5, itemGap: 1, lineGap: 1.2,
+  // Độ cao của dòng để trống trong nội dung, tính theo % một dòng chữ.
+  blankSize: 100,
   // Trang (mm): 4 lề, khoảng cách giữa 2 cột, độ rộng cột bên (0 = theo mẫu).
   mTop: 9, mBottom: 9, mLeft: 5.5, mRight: 5.5, marginLink: false, gutter: 11, sideWidth: 0 };
 // Giới hạn và bước nhảy của các thiết lập dạng số: [nhỏ nhất, lớn nhất, bước].
 const RANGES = { size: [7, 14, 0.1], spacing: [1, 2.2, 0.05],
   nameSize: [50, 200, 5], roleSize: [50, 200, 5], headSize: [50, 200, 5], itemSize: [50, 200, 5], metaSize: [50, 200, 5],
-  sectionGap: [0, 15, 0.5], itemGap: [0, 10, 0.5], lineGap: [0, 5, 0.1],
+  sectionGap: [0, 15, 0.5], itemGap: [0, 10, 0.5], lineGap: [0, 5, 0.1], blankSize: [0, 150, 5],
   mTop: [0, 40, 0.5], mBottom: [0, 40, 0.5], mLeft: [0, 40, 0.5], mRight: [0, 40, 0.5], gutter: [0, 30, 0.5], sideWidth: [0, 110, 5] };
 const snap = (key, v) => {
   const [a, b, s] = RANGES[key];

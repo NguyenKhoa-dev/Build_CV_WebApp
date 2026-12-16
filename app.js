@@ -29,8 +29,9 @@ function normalize(d) {
   if (![0, 1, 2].includes(settings.fitPages)) settings.fitPages = 0;
   const sections = d.sections.filter(s => s && SECTION_KINDS[s.kind]).map(s => {
     const k = SECTION_KINDS[s.kind];
-    const out = section(s.kind, pick(s, { title: k.title, column: k.column, hidden: false, showLevels: true, font: "", scale: 100, text: "" }));
+    const out = section(s.kind, pick(s, { title: k.title, column: k.column, hidden: false, showLevels: true, mode: "items", inline: false, font: "", scale: 100, text: "" }));
     if (!FONTS.includes(out.font)) out.font = "";
+    if (!["items", "text"].includes(out.mode)) out.mode = "items";
     out.scale = pct5(out.scale);
     const items = Array.isArray(s.items) ? s.items : [];
     out.items = items.map(it => k.type === "levels" ? { name: String(it?.name ?? ""), level: Number(it?.level) || 0 } : pick(it, entry()));
@@ -208,12 +209,14 @@ function richField(label, obj, key, rows, kind) {
     tb("bold", "B", "In đậm (Ctrl+B)", "bold"), tb("italic", "I", "In nghiêng (Ctrl+I)", "ital"), tb("link", "🔗", "Gắn link cho chữ đang bôi đen (Ctrl+K)"),
     sep(), tb("ul", "•", "Gạch đầu dòng"), tb("ol", "1.", "Đánh số"), tb("h", "H", "Tiêu đề con", "bold"),
     sep(), tb("outdent", "⇤", "Thụt ra (Shift+Tab)"), tb("indent", "⇥", "Thụt vào thành ý con (Tab)"),
+    sep(), tb("right", "⇢|", "Đẩy phần chữ phía sau con trỏ sang lề phải (vd. vai trò, thời gian)"),
     ideas);
   const help = el("details", { className: "rtehelp" }, el("summary", { textContent: "Mẹo gõ nhanh" }), el("ul", { innerHTML: [
     "Gõ <kbd>-</kbd> rồi dấu cách ở đầu dòng để có gạch đầu dòng, <kbd>1.</kbd> để đánh số, <kbd>#</kbd> để có tiêu đề con.",
     "<kbd>Enter</kbd> sang ý mới. Bấm <kbd>Enter</kbd> ở một ý trống để thôi gạch đầu dòng.",
     "<kbd>Tab</kbd> thụt vào thành ý con, <kbd>Shift+Tab</kbd> thụt ra.",
     "<kbd>Ctrl+B</kbd> in đậm, <kbd>Ctrl+I</kbd> in nghiêng, <kbd>Ctrl+K</kbd> gắn link. Gõ <kbd>**chữ**</kbd> cũng thành chữ đậm.",
+    "Đặt con trỏ trước chữ cần căn phải (vd. vai trò, thời gian) rồi bấm <kbd>⇢|</kbd>: phần sau dấu ⇢ sẽ nằm sát lề phải trên CV. Xoá dấu ⇢ để bỏ.",
     "Dán từ Word hay Google Docs: các dấu • được giữ thành gạch đầu dòng.",
     "<kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd>: hoàn tác / làm lại."].map(x => `<li>${x}</li>`).join("") }));
   const zoomBtn = button("⤢ Phóng to", () => openZoom(wrap),
@@ -391,6 +394,19 @@ function sectionEditor(s) {
   if (k.type === "text") box.append(richField("Nội dung", s, "text", 7, s.kind));
   if (k.type === "list") box.append(richField("Nội dung", s, "text", 5));
   if (k.type === "levels") {
+    // Cách nhập: từng dòng có mức độ thành thạo, hoặc gõ tự do như ô mô tả (không có mức độ).
+    const setMode = m => {
+      if (s.mode === m) return;
+      // Lần đầu chuyển sang dạng mô tả: đưa các dòng đã nhập thành gạch đầu dòng để khỏi gõ lại.
+      if (m === "text" && !s.text.trim()) s.text = s.items.map(it => it.name.trim()).filter(Boolean).map(x => "- " + x).join("\n");
+      s.mode = m; restructure();
+    };
+    box.append(el("div", { className: "presets" }, el("span", { textContent: "Cách nhập:" }),
+      button("Thêm từng " + KIND_LABELS[s.kind].toLowerCase() + " (có mức độ)", () => setMode("items"), { className: "chip" + (s.mode !== "text" ? " on" : "") }),
+      button("Nhập dạng mô tả", () => setMode("text"), { className: "chip" + (s.mode === "text" ? " on" : "") })));
+  }
+  if (k.type === "levels" && s.mode === "text") box.append(richField("Nội dung", s, "text", 6));
+  else if (k.type === "levels") {
     box.append(field("Hiện mức độ thành thạo trên CV", s, "showLevels", { type: "checkbox", after: restructure }));
     s.items.forEach((it, j) => box.append(el("div", { className: "item" }, tools(s.items, j, "dòng"),
       field(k.f[0], it, "name"),
@@ -398,6 +414,7 @@ function sectionEditor(s) {
     box.append(button("+ Thêm", () => { s.items.push({ name: "", level: s.kind === "skills" ? 3 : 0 }); restructure(); }));
   }
   if (k.type === "entries") {
+    box.append(field(`${k.f[0]}, ${k.f[1].toLowerCase()} và thời gian nằm chung 1 dòng trên CV`, s, "inline", { type: "checkbox" }));
     s.items.forEach((it, j) => {
       const label = () => [it.title, it.org].filter(Boolean).join(" · ") || "(mục mới)";
       const sum = el("summary", { textContent: label() });
@@ -467,7 +484,8 @@ const VIEWS = {
       el("p", { className: "hint", textContent: "Muốn chỉnh riêng một mục: mở mục đó và chọn \"Font của mục\" / \"Cỡ chữ của mục\"." }),
       el("h3", { textContent: "Khoảng cách" }),
       row(slider("Giữa các mục", st, "sectionGap", "mm"), slider("Giữa các mục con", st, "itemGap", "mm")),
-      row(slider("Giữa các dòng, các ý", st, "lineGap", "mm"), el("div")),
+      row(slider("Giữa các dòng, các ý", st, "lineGap", "mm"), slider("Dòng để trống", st, "blankSize", "%")),
+      el("p", { className: "hint", textContent: "\"Dòng để trống\" là dòng bạn bấm Enter bỏ trống trong ô nội dung, vd. để tách các dự án. 100% = cao bằng 1 dòng chữ; giảm % để khoảng trống đó hẹp lại." }),
       el("h3", { textContent: "Trang" }),
       presets("Lề nhanh", MARGIN_PRESETS.map(([name, m]) => [name + " " + m, { mTop: m, mBottom: m, mLeft: m, mRight: m, marginLink: true },
         [st.mTop, st.mBottom, st.mLeft, st.mRight].every(x => x === m)])),

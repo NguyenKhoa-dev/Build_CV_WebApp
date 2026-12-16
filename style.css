@@ -162,6 +162,10 @@ details.rtehelp summary{font-weight:400;color:#5a6b7d;margin:0;display:inline-bl
 .etitle{font-weight:700;margin:.5mm 0;font-size:calc(1em * var(--is, 1))}
 .sub{font-weight:700;margin:2.2mm 0 1mm}
 .org{margin-bottom:var(--lg,1.2mm);font-size:calc(1em * var(--xs, 1))}
+/* Chức danh · công ty bên trái, thời gian sát lề phải; cột hẹp không đủ chỗ thì thời gian xuống dòng. */
+.eline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;column-gap:3mm;margin:.5mm 0 var(--lg,1.2mm)}
+.eline .etitle,.eline .org{margin:0}
+.eline .date{white-space:nowrap}
 .page ul{list-style:none}
 .page li{position:relative;padding-left:4mm;margin-bottom:var(--lg,1.2mm);text-align:var(--ta,left)}
 .page li::before{content:"•";position:absolute;left:0}
@@ -171,6 +175,12 @@ details.rtehelp summary{font-weight:400;color:#5a6b7d;margin:0;display:inline-bl
 .page ol li{padding-left:.5mm}
 .page ol li::before{content:none}
 .page p{margin-bottom:var(--lg,1.2mm);text-align:var(--ta,left)}
+/* Dòng để trống trong nội dung: cao bằng --bk lần một dòng chữ (thiết lập "Dòng để trống"). */
+/* Dòng có dấu ⇥: phần chữ phía sau sát lề phải; không đủ chỗ thì xuống dòng, vẫn căn phải. */
+.rline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;column-gap:3mm}
+.rline>.r{margin-left:auto;text-align:right}
+.rline+br{display:none}
+.page p.blank{height:calc(1em * var(--lh) * var(--bk, 1));overflow:hidden}
 .page a{color:inherit;text-decoration:underline}
 .bar{display:flex;gap:1mm;margin:1mm 0 .6mm}
 .bar i{width:1.6mm;height:1.6mm;background:currentColor}
